@@ -16,8 +16,15 @@ param budgetAmount int = 10
 @description('Where budget alerts are sent.')
 param alertEmail string
 
-@description('First day of the current month; budgets must start on the 1st.')
-param budgetStart string = utcNow('yyyy-MM-01')
+@description('Postgres administrator login.')
+param pgAdminLogin string = 'sragent_admin'
+
+@secure()
+@description('Postgres administrator password. Never committed: read from the environment.')
+param pgAdminPassword string
+
+@description('First day of the month the budget starts in (must be the 1st). Pinned in the parameter file, so a redeploy never moves it.')
+param budgetStart string
 
 var tags = {
   project: 'drydock'
@@ -40,5 +47,19 @@ module budget 'modules/budget.bicep' = {
   }
 }
 
+module postgres 'modules/postgres.bicep' = {
+  name: 'postgres'
+  scope: rg
+  params: {
+    location: location
+    tags: tags
+    serverName: 'psql-sragent-${environment}-${uniqueString(rg.id)}'
+    adminLogin: pgAdminLogin
+    adminPassword: pgAdminPassword
+  }
+}
+
 output resourceGroupName string = rg.name
 output budgetName string = budget.outputs.budgetName
+output postgresHost string = postgres.outputs.host
+output postgresServer string = postgres.outputs.serverName

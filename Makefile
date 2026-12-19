@@ -10,10 +10,17 @@ export AZURE_CONFIG_DIR
 AZURE_LOCATION ?= australiaeast
 export AZURE_LOCATION
 
-.PHONY: help account lint build what-if deploy destroy
+.PHONY: help secrets guard account lint build what-if deploy destroy
 
 help: ## List targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | sed 's/:.*## /\t/'
+
+secrets: ## Add a generated Postgres admin password to .env if it has none (never printed)
+	@touch .env
+	@grep -q '^PG_ADMIN_PASSWORD=.' .env || (printf 'PG_ADMIN_PASSWORD=%s\n' "$$(openssl rand -hex 24)" >> .env && echo "added PG_ADMIN_PASSWORD to .env")
+
+guard:
+	@test -n "$(PG_ADMIN_PASSWORD)" || (echo "PG_ADMIN_PASSWORD is empty: run make secrets, then make again" >&2; exit 1)
 
 account: ## Show the Azure account and subscription every deployment would use
 	@az account show --query '{subscription:name, id:id, user:user.name}' -o table \
@@ -25,11 +32,11 @@ lint: ## Lint the Bicep (offline, free)
 build: ## Compile Bicep to ARM JSON in a temp folder (offline, free)
 	az bicep build --file azure/main.bicep --stdout >/dev/null && echo "ok"
 
-what-if: account ## Show what a deployment would change (read-only; needs az login)
+what-if: account guard ## Show what a deployment would change (read-only; needs az login)
 	az deployment sub what-if --name drydock --location $(AZURE_LOCATION) \
 	  --template-file azure/main.bicep --parameters azure/main.bicepparam
 
-deploy: account ## Create the resource group and the budget (free; asks you to confirm)
+deploy: account guard ## Create the resource group and the budget (free; asks you to confirm)
 	az deployment sub create --name drydock --location $(AZURE_LOCATION) \
 	  --template-file azure/main.bicep --parameters azure/main.bicepparam --confirm-with-what-if
 
