@@ -10,7 +10,7 @@ export AZURE_CONFIG_DIR
 AZURE_LOCATION ?= australiaeast
 export AZURE_LOCATION
 
-.PHONY: help secrets guard account lint build what-if deploy destroy
+.PHONY: help secrets guard db-stop db-start account lint build what-if deploy destroy
 
 help: ## List targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | sed 's/:.*## /\t/'
@@ -39,6 +39,14 @@ what-if: account guard ## Show what a deployment would change (read-only; needs 
 deploy: account guard ## Create the resource group and the budget (free; asks you to confirm)
 	az deployment sub create --name drydock --location $(AZURE_LOCATION) \
 	  --template-file azure/main.bicep --parameters azure/main.bicepparam --confirm-with-what-if
+
+PG_SERVER = $$(az postgres flexible-server list -g rg-sragent-dev --query '[0].name' -o tsv)
+
+db-stop: account ## Stop the Postgres server: no compute charge while stopped (storage still billed)
+	az postgres flexible-server stop -g rg-sragent-dev -n $(PG_SERVER)
+
+db-start: account ## Start the Postgres server again (Azure restarts it by itself after 7 days)
+	az postgres flexible-server start -g rg-sragent-dev -n $(PG_SERVER)
 
 destroy: account ## Delete the resource group and everything in it (asks you to confirm)
 	az group delete --name rg-sragent-dev

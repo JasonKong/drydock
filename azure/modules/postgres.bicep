@@ -37,6 +37,8 @@ resource server 'Microsoft.DBforPostgreSQL/flexibleServers@2024-08-01' = {
       storageSizeGB: 32
       autoGrow: 'Disabled'
     }
+    // Backups cannot be switched off on a Flexible Server. 7 days is the minimum, and backup
+    // storage up to the size of the server's storage is included in the price.
     backup: {
       backupRetentionDays: 7
       geoRedundantBackup: 'Disabled'
