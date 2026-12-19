@@ -35,7 +35,7 @@ make destroy             # deletes the resource group
 
 | Step | State |
 | --- | --- |
-| Budget and resource group | Written; what-if passes, not deployed |
+| Budget and resource group | Deployed (dev, australiaeast) |
 | Postgres Flexible Server with pgvector | Next |
 | Container Apps environment, MCP server and API | After that |
 | Cloudflare Pages and DNS | After that |
