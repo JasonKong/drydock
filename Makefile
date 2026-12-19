@@ -15,12 +15,18 @@ export AZURE_LOCATION
 help: ## List targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | sed 's/:.*## /\t/'
 
-secrets: ## Add a generated Postgres admin password to .env if it has none (never printed)
+SECRET_NAMES = PG_ADMIN_PASSWORD MCP_DB_PASSWORD AUDIT_DB_PASSWORD MCP_HTTP_TOKEN SRA_API_TOKEN MCP_MASK_SALT
+
+secrets: ## Add generated passwords and tokens to .env for any that are missing (never printed)
 	@touch .env
-	@grep -q '^PG_ADMIN_PASSWORD=.' .env || (printf 'PG_ADMIN_PASSWORD=%s\n' "$$(openssl rand -hex 24)" >> .env && echo "added PG_ADMIN_PASSWORD to .env")
+	@for n in $(SECRET_NAMES); do \
+	  grep -q "^$$n=." .env || { printf '%s=%s\n' "$$n" "$$(openssl rand -hex 24)" >> .env; echo "added $$n to .env"; }; \
+	done
 
 guard:
-	@test -n "$(PG_ADMIN_PASSWORD)" || (echo "PG_ADMIN_PASSWORD is empty: run make secrets, then make again" >&2; exit 1)
+	@for n in $(SECRET_NAMES); do \
+	  [ -n "$$(printenv $$n)" ] || { echo "$$n is empty: run make secrets, then make again" >&2; exit 1; }; \
+	done
 
 account: ## Show the Azure account and subscription every deployment would use
 	@az account show --query '{subscription:name, id:id, user:user.name}' -o table \

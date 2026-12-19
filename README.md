@@ -37,6 +37,6 @@ make destroy             # deletes the resource group
 | --- | --- |
 | Budget and resource group | Deployed (dev, australiaeast) |
 | Postgres Flexible Server with pgvector | Deployed (B1ms, Postgres 16) |
-| Container Apps environment, MCP server and API | After that |
+| Container Apps environment, file share, MCP server, API, setup job | Written; what-if passes, not deployed (apps wait for the image) |
 | Cloudflare Pages and DNS | After that |
 | Terraform version of the Azure slice | Last |

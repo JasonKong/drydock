@@ -59,7 +59,57 @@ module postgres 'modules/postgres.bicep' = {
   }
 }
 
+@description('Create the container apps and the setup job. Needs the image to exist, so it starts false.')
+param deployApps bool = false
+
+@description('The sr-agent Python image.')
+param image string = 'ghcr.io/jasonkong/sr-agent:latest'
+
+param registryUsername string = ''
+
+@secure()
+param registryPassword string = ''
+
+@secure()
+param mcpDbPassword string
+
+@secure()
+param auditDbPassword string
+
+@secure()
+param mcpHttpToken string
+
+@secure()
+param apiToken string
+
+@secure()
+param maskSalt string
+
+module apps 'modules/containerapps.bicep' = {
+  name: 'containerapps'
+  scope: rg
+  params: {
+    location: location
+    tags: tags
+    environmentName: 'cae-sragent-${environment}'
+    storageAccountName: 'st${uniqueString(rg.id)}'
+    deployApps: deployApps
+    image: image
+    registryUsername: registryUsername
+    registryPassword: registryPassword
+    dbHost: postgres.outputs.host
+    dbAdminLogin: pgAdminLogin
+    dbAdminPassword: pgAdminPassword
+    mcpDbPassword: mcpDbPassword
+    auditDbPassword: auditDbPassword
+    mcpHttpToken: mcpHttpToken
+    apiToken: apiToken
+    maskSalt: maskSalt
+  }
+}
+
 output resourceGroupName string = rg.name
 output budgetName string = budget.outputs.budgetName
 output postgresHost string = postgres.outputs.host
 output postgresServer string = postgres.outputs.serverName
+output apiFqdn string = apps.outputs.apiFqdn
