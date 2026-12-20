@@ -197,6 +197,8 @@ resource api 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) {
           resources: { cpu: json('0.25'), memory: '0.5Gi' }
           env: [
             { name: 'SR_API_MODE', value: 'oracle' }
+            // If live is ever switched on, use Haiku: the agent's own default is Opus.
+            { name: 'SRA_MODEL', value: 'claude-haiku-5-5' }
             { name: 'SRA_MCP_URL', value: 'https://${mcp!.properties.configuration.ingress.fqdn}/mcp' }
             { name: 'SRA_AUDIT_DATABASE_URL', secretRef: 'audit-database-url' }
             { name: 'MCP_HTTP_TOKEN', secretRef: 'mcp-http-token' }

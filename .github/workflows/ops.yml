@@ -1,8 +1,12 @@
 name: Ops
 
 # Day-to-day switches for the demo, runnable from a phone: Actions, Ops, Run workflow.
-# The nightly run only stops Postgres if it was left running (Azure also restarts a stopped
-# server by itself after 7 days, so this stops it again).
+# The nightly run stops Postgres if it was left running (Azure also restarts a stopped server by
+# itself after 7 days, so this stops it again) and puts the API back on the oracle if it was left
+# on the real model.
+#
+# mode-live gives the API the Anthropic key (secret ANTHROPIC_API_KEY in the `ops` environment)
+# and the Haiku model; mode-oracle takes both away again. A Bicep deploy also resets to oracle.
 
 on:
   workflow_dispatch:
@@ -11,7 +15,11 @@ on:
         description: "What to do"
         required: true
         type: choice
-        options: [status, apps-warm, apps-sleep, web-off, web-on, db-stop, db-start]
+        options: [status, apps-warm, apps-sleep, mode-live, mode-oracle, web-off, web-on, db-stop, db-start]
+      confirm:
+        description: "mode-live only: type live to confirm that real model calls (paid) are switched on"
+        required: false
+        type: string
   schedule:
     - cron: "0 14 * * *" # 03:00 in New Zealand summer time
 
@@ -39,6 +47,8 @@ jobs:
       contents: read
     env:
       ACTION: ${{ inputs.action || 'db-stop' }}
+      CONFIRM: ${{ inputs.confirm }}
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
     steps:
       - uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
@@ -56,7 +66,31 @@ jobs:
           zone() { cf "https://api.cloudflare.com/client/v4/zones?name=$ZONE_NAME" | jq -r '.result[0].id'; }
           record() { cf "https://api.cloudflare.com/client/v4/zones/$1/dns_records?name=$HOST&type=CNAME" | jq -r '.result[0].id // empty'; }
 
+          API=ca-sragent-api
+          mode() { az containerapp show -g "$RG" -n "$API" --query "properties.template.containers[0].env[?name=='SR_API_MODE'].value | [0]" -o tsv; }
+          to_oracle() {
+            # Env first (drops the reference), then the secret itself, so nothing is left behind.
+            az containerapp update -g "$RG" -n "$API" --set-env-vars SR_API_MODE=oracle \
+              --remove-env-vars ANTHROPIC_API_KEY -o none
+            az containerapp secret remove -g "$RG" -n "$API" --secret-names anthropic-api-key --yes -o none 2>/dev/null || true
+          }
+
           case "$ACTION" in
+            mode-live)
+              [ "$CONFIRM" = live ] || { echo "::error::mode-live switches on paid model calls: type live in the confirm box"; exit 1; }
+              [ -n "$ANTHROPIC_API_KEY" ] || { echo "::error::ANTHROPIC_API_KEY is not set in the ops environment"; exit 1; }
+              az containerapp secret set -g "$RG" -n "$API" --secrets "anthropic-api-key=$ANTHROPIC_API_KEY" -o none
+              az containerapp update -g "$RG" -n "$API" \
+                --set-env-vars SR_API_MODE=live SRA_MODEL=claude-haiku-5-5 ANTHROPIC_API_KEY=secretref:anthropic-api-key -o none
+              URL="https://$(az containerapp show -g "$RG" -n "$API" --query properties.configuration.ingress.fqdn -o tsv)/healthz"
+              OK=no
+              for _ in $(seq 1 24); do
+                if curl -fsS -m 10 "$URL" > /dev/null; then OK=yes; break; fi
+                sleep 5
+              done
+              [ "$OK" = yes ] || { echo "::error::the API did not come back healthy; run mode-oracle"; exit 1; } ;;
+            mode-oracle)
+              to_oracle ;;
             db-stop)
               STATE="$(az postgres flexible-server show -g "$RG" -n "$PG" --query state -o tsv)"
               if [ "$STATE" = Ready ]; then az postgres flexible-server stop -g "$RG" -n "$PG"; else echo "already $STATE"; fi ;;
@@ -81,9 +115,13 @@ jobs:
             status) ;;
           esac
 
+          # The nightly run: never leave the real model (and its key) on overnight.
+          if [ "${GITHUB_EVENT_NAME}" = schedule ] && [ "$(mode)" = live ]; then to_oracle; echo "switched the API back to the oracle"; fi
+
           {
             echo "### Status"
             echo "- Postgres: $(az postgres flexible-server show -g "$RG" -n "$PG" --query state -o tsv)"
+            if [ "$(mode)" = live ]; then echo "- API mode: **live** (real model, paid)"; else echo "- API mode: oracle (answer key, free)"; fi
             echo "- Apps keep running (min replicas): $(az containerapp show -g "$RG" -n ca-sragent-api --query properties.template.scale.minReplicas -o tsv)"
             Z="$(zone)"
             if [ -n "$(record "$Z")" ]; then echo "- Console: **on** (https://$HOST)"; else echo "- Console: **off**"; fi
