@@ -9,3 +9,4 @@
 *.tfvars
 !*.tfvars.example
 .DS_Store
+backups/

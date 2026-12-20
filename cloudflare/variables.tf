@@ -10,7 +10,7 @@ variable "zone_name" {
 
 variable "subdomain" {
   type        = string
-  default     = "sr"
+  default     = "app"
   description = "The console is served at <subdomain>.<zone_name>."
 }
 
@@ -35,4 +35,10 @@ variable "access_emails" {
   type        = list(string)
   default     = []
   description = "If set, only these emails can open the console (Cloudflare Access, one-time PIN by email). Empty leaves it open."
+}
+
+variable "enabled" {
+  type        = bool
+  default     = true
+  description = "False takes the console offline: the custom domain and its DNS record are removed, the project stays. make web-off / make web-on flip it."
 }

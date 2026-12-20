@@ -62,9 +62,9 @@ destroy: account ## Delete the resource group and everything in it (asks you to 
 export TF_VAR_sra_api_token = $(SRA_API_TOKEN)
 TF = docker run --rm -i -v "$(CURDIR)/cloudflare":/work -w /work \
   -e CLOUDFLARE_API_TOKEN -e TF_VAR_account_id -e TF_VAR_zone_name -e TF_VAR_subdomain \
-  -e TF_VAR_api_upstream -e TF_VAR_access_emails -e TF_VAR_sra_api_token hashicorp/terraform:1.17
+  -e TF_VAR_api_upstream -e TF_VAR_access_emails -e TF_VAR_sra_api_token -e TF_VAR_enabled hashicorp/terraform:1.17
 
-.PHONY: cf-fmt cf-validate cf-plan cf-apply web-deploy
+.PHONY: cf-fmt cf-validate cf-plan cf-apply web-deploy web-off web-on
 
 cf-fmt: ## Format the Terraform (offline)
 	$(TF) fmt
@@ -80,3 +80,9 @@ cf-apply: ## Create or update the Cloudflare project, domain and DNS (asks you t
 
 web-deploy: ## Build the console and upload it with its proxy Function to Cloudflare Pages
 	CLOUDFLARE_ACCOUNT_ID=$(TF_VAR_account_id) scripts/web-deploy.sh
+
+web-off: ## Take the console offline now (removes its domain and DNS record; no prompt)
+	$(TF) init -input=false >/dev/null && TF_VAR_enabled=false $(TF) apply -auto-approve
+
+web-on: ## Bring the console back online (no prompt)
+	$(TF) init -input=false >/dev/null && TF_VAR_enabled=true $(TF) apply -auto-approve

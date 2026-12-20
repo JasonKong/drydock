@@ -39,12 +39,14 @@ resource "cloudflare_pages_project" "console" {
 }
 
 resource "cloudflare_pages_domain" "console" {
+  count        = var.enabled ? 1 : 0
   account_id   = var.account_id
   project_name = cloudflare_pages_project.console.name
   name         = local.hostname
 }
 
 resource "cloudflare_dns_record" "console" {
+  count   = var.enabled ? 1 : 0
   zone_id = data.cloudflare_zone.this.zone_id
   name    = var.subdomain
   type    = "CNAME"

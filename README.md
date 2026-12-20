@@ -44,3 +44,7 @@ make destroy             # deletes the resource group
 | Image `ghcr.io/jasonkong/sr-agent:demo` (private, amd64) | Pushed |
 | Cloudflare Pages, DNS, proxy Function (Terraform in `cloudflare/`) | Written and validated; not applied |
 | Terraform version of the Azure slice | Last |
+
+## Console on and off
+
+`make web-off` takes the console offline in seconds (removes its custom domain and DNS record; the Pages project stays). `make web-on` brings it back. Run `make db-stop` too when the demo is over, and `make destroy` when you are done with Azure.
