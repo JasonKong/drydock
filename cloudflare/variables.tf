@@ -34,7 +34,32 @@ variable "sra_api_token" {
 variable "access_emails" {
   type        = list(string)
   default     = []
-  description = "If set, only these emails can open the console (Cloudflare Access, one-time PIN by email). Empty leaves it open."
+  description = "If set, only these emails can open the console (Cloudflare Access, one-time PIN by email). Ignored when Entra is set. Empty with no Entra leaves the console open."
+}
+
+variable "entra_client_id" {
+  type        = string
+  default     = ""
+  description = "Application (client) ID of the Entra app registration (scripts/setup-entra.sh). With the secret and tenant, the console signs in with Entra ID."
+}
+
+variable "entra_client_secret" {
+  type        = string
+  default     = ""
+  sensitive   = true
+  description = "Client secret of that Entra app registration."
+}
+
+variable "entra_tenant_id" {
+  type        = string
+  default     = ""
+  description = "Directory (tenant) ID of the Entra tenant that holds the allowed users."
+}
+
+variable "access_session_duration" {
+  type        = string
+  default     = "24h"
+  description = "How long a login lasts before Cloudflare Access asks again (30m to 730h)."
 }
 
 variable "enabled" {

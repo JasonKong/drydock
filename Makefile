@@ -62,9 +62,13 @@ destroy: account ## Delete the resource group and everything in it (asks you to 
 export TF_VAR_sra_api_token = $(SRA_API_TOKEN)
 TF = docker run --rm -i -v "$(CURDIR)/cloudflare":/work -w /work \
   -e CLOUDFLARE_API_TOKEN -e TF_VAR_account_id -e TF_VAR_zone_name -e TF_VAR_subdomain \
-  -e TF_VAR_api_upstream -e TF_VAR_access_emails -e TF_VAR_sra_api_token -e TF_VAR_enabled hashicorp/terraform:1.17
+  -e TF_VAR_api_upstream -e TF_VAR_access_emails -e TF_VAR_entra_client_id -e TF_VAR_entra_client_secret \
+  -e TF_VAR_entra_tenant_id -e TF_VAR_access_session_duration -e TF_VAR_sra_api_token -e TF_VAR_enabled hashicorp/terraform:1.17
 
-.PHONY: cf-fmt cf-validate cf-plan cf-apply web-deploy web-off web-on gh-oidc gh-secrets
+.PHONY: cf-fmt cf-validate cf-plan cf-apply entra-setup web-deploy web-off web-on gh-oidc gh-secrets
+
+entra-setup: ## Create the Entra app for the console login in your personal tenant; writes .env
+	AZURE_CONFIG_DIR=$(AZURE_CONFIG_DIR) ./scripts/setup-entra.sh
 
 cf-fmt: ## Format the Terraform (offline)
 	$(TF) fmt
