@@ -7,7 +7,7 @@ param budgetAmount = int(readEnvironmentVariable('BUDGET_AMOUNT', '10'))
 param pgAdminPassword = readEnvironmentVariable('PG_ADMIN_PASSWORD')
 param budgetStart = '2026-12-01'
 param deployApps = readEnvironmentVariable('DEPLOY_APPS', 'false') == 'true'
-param image = readEnvironmentVariable('SRAGENT_IMAGE', 'ghcr.io/jasonkong/sr-agent:latest')
+param image = readEnvironmentVariable('SRAGENT_IMAGE', 'ghcr.io/jasonkong/sr-agent:demo')
 param registryUsername = readEnvironmentVariable('GHCR_USERNAME', '')
 param registryPassword = readEnvironmentVariable('GHCR_TOKEN', '')
 param mcpDbPassword = readEnvironmentVariable('MCP_DB_PASSWORD')

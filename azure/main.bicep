@@ -63,7 +63,7 @@ module postgres 'modules/postgres.bicep' = {
 param deployApps bool = false
 
 @description('The sr-agent Python image.')
-param image string = 'ghcr.io/jasonkong/sr-agent:latest'
+param image string = 'ghcr.io/jasonkong/sr-agent:demo'
 
 param registryUsername string = ''
 
