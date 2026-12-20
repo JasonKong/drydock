@@ -11,7 +11,7 @@ on:
         description: "What to do"
         required: true
         type: choice
-        options: [status, web-off, web-on, db-stop, db-start]
+        options: [status, apps-warm, apps-sleep, web-off, web-on, db-stop, db-start]
   schedule:
     - cron: "0 14 * * *" # 03:00 in New Zealand summer time
 
@@ -62,6 +62,12 @@ jobs:
               if [ "$STATE" = Ready ]; then az postgres flexible-server stop -g "$RG" -n "$PG"; else echo "already $STATE"; fi ;;
             db-start)
               az postgres flexible-server start -g "$RG" -n "$PG" ;;
+            apps-warm)
+              # Keep the API and the MCP server running: no cold start (about USD 0.78 a day).
+              for a in ca-sragent-mcp ca-sragent-api; do az containerapp update -g "$RG" -n "$a" --min-replicas 1 -o none; done ;;
+            apps-sleep)
+              # Let them scale to zero: free while idle, the next request waits to wake them.
+              for a in ca-sragent-mcp ca-sragent-api; do az containerapp update -g "$RG" -n "$a" --min-replicas 0 -o none; done ;;
             web-off)
               Z="$(zone)"; R="$(record "$Z")"
               if [ -n "$R" ]; then cf -X DELETE "https://api.cloudflare.com/client/v4/zones/$Z/dns_records/$R" > /dev/null; echo "console is off"; else echo "already off"; fi ;;
@@ -78,6 +84,7 @@ jobs:
           {
             echo "### Status"
             echo "- Postgres: $(az postgres flexible-server show -g "$RG" -n "$PG" --query state -o tsv)"
+            echo "- Apps keep running (min replicas): $(az containerapp show -g "$RG" -n ca-sragent-api --query properties.template.scale.minReplicas -o tsv)"
             Z="$(zone)"
             if [ -n "$(record "$Z")" ]; then echo "- Console: **on** (https://$HOST)"; else echo "- Console: **off**"; fi
           } | tee -a "$GITHUB_STEP_SUMMARY"
