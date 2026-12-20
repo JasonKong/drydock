@@ -1,0 +1,75 @@
+name: Check
+
+# Offline checks for the infrastructure code: nothing here logs in to Azure or Cloudflare, so it
+# needs no secrets and cannot change anything.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  bicep:
+    name: Bicep (build and lint)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # Third-party actions are pinned to a commit SHA.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Compiles main.bicep and every module it uses; any error or linter warning fails the job.
+      - name: Build
+        run: az bicep build --file azure/main.bicep --stdout > /dev/null
+      - name: Lint
+        run: |
+          out="$(az bicep lint --file azure/main.bicep 2>&1)" || { echo "$out"; exit 1; }
+          echo "$out"
+          if echo "$out" | grep -qE "Warning|Error"; then exit 1; fi
+
+  terraform:
+    name: Terraform (format and validate)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: cloudflare
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: "1.17.x"
+      - run: terraform fmt -check -recursive
+      - run: terraform init -backend=false -input=false
+      # The lock file is committed; a provider change must come with an updated lock file.
+      - run: git diff --exit-code .terraform.lock.hcl
+      - run: terraform validate
+
+  scripts:
+    name: Shell scripts and workflows
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: ShellCheck
+        run: shellcheck scripts/*.sh
+      - name: actionlint
+        run: docker run --rm -v "$PWD":/repo -w /repo rhysd/actionlint:1.7.7 -color
+      - name: No secrets in tracked files
+        run: |
+          # This file is excluded: it contains the patterns themselves.
+          if git grep -nIE 'ghp_[A-Za-z0-9]{20,}|github_pat_|cfut_[A-Za-z0-9]{20,}|-----BEGIN [A-Z ]*PRIVATE KEY' -- . ':!.github/workflows/check.yml'; then
+            echo "A secret-looking value is committed."; exit 1
+          fi
