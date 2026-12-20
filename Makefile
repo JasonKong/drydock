@@ -56,3 +56,27 @@ db-start: account ## Start the Postgres server again (Azure restarts it by itsel
 
 destroy: account ## Delete the resource group and everything in it (asks you to confirm)
 	az group delete --name rg-sragent-dev
+
+# Cloudflare (Terraform runs in Docker, so nothing to install). Needs CLOUDFLARE_API_TOKEN,
+# CLOUDFLARE_ACCOUNT_ID, TF_VAR_account_id and TF_VAR_zone_name in .env; see .env.example.
+export TF_VAR_sra_api_token = $(SRA_API_TOKEN)
+TF = docker run --rm -i -v "$(CURDIR)/cloudflare":/work -w /work \
+  -e CLOUDFLARE_API_TOKEN -e TF_VAR_account_id -e TF_VAR_zone_name -e TF_VAR_subdomain \
+  -e TF_VAR_api_upstream -e TF_VAR_access_emails -e TF_VAR_sra_api_token hashicorp/terraform:1.17
+
+.PHONY: cf-fmt cf-validate cf-plan cf-apply web-deploy
+
+cf-fmt: ## Format the Terraform (offline)
+	$(TF) fmt
+
+cf-validate: ## Validate the Terraform (offline, free)
+	$(TF) init -backend=false -input=false >/dev/null && $(TF) validate
+
+cf-plan: ## Show what Terraform would change in Cloudflare (read-only)
+	$(TF) init -input=false >/dev/null && $(TF) plan
+
+cf-apply: ## Create or update the Cloudflare project, domain and DNS (asks you to confirm)
+	$(TF) init -input=false >/dev/null && $(TF) apply
+
+web-deploy: ## Build the console and upload it with its proxy Function to Cloudflare Pages
+	CLOUDFLARE_ACCOUNT_ID=$(TF_VAR_account_id) scripts/web-deploy.sh

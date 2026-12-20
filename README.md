@@ -18,6 +18,9 @@ The Azure platform for [sr-agent](https://github.com/JasonKong/sr-agent), writte
 azure/main.bicep          subscription scope: resource group, budget, then the workload
 azure/modules/            one module per concern
 azure/main.bicepparam     values read from the environment (see .env.example)
+cloudflare/               Terraform: Pages project, domain, DNS, optional Access, and the
+                          Function that forwards /api to Azure and adds the API token
+scripts/web-deploy.sh     builds sr-agent's console and uploads it to Pages
 ```
 
 ## Use
@@ -38,5 +41,6 @@ make destroy             # deletes the resource group
 | Budget and resource group | Deployed (dev, australiaeast) |
 | Postgres Flexible Server with pgvector | Deployed (B1ms, Postgres 16) |
 | Container Apps environment, file share, MCP server, API, setup job | Environment and file share deployed; apps wait for the image |
-| Cloudflare Pages and DNS | After that |
+| Image `ghcr.io/jasonkong/sr-agent:demo` (private, amd64) | Pushed |
+| Cloudflare Pages, DNS, proxy Function (Terraform in `cloudflare/`) | Written and validated; not applied |
 | Terraform version of the Azure slice | Last |
