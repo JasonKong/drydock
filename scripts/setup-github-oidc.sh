@@ -22,12 +22,19 @@ if [ -z "$APP_ID" ]; then
 fi
 az ad sp show --id "$APP_ID" > /dev/null 2>&1 || az ad sp create --id "$APP_ID" > /dev/null
 
+# GitHub presents the owner and repository by id, not by name (repo:OWNER@ID/REPO@ID:...), so
+# a deleted and re-created repository of the same name cannot reuse the trust.
+OWNER_ID="$(gh api "repos/${REPO}" --jq .owner.id)"
+REPO_ID="$(gh api "repos/${REPO}" --jq .id)"
+OWNER="${REPO%%/*}"
+NAME="${REPO##*/}"
+
 # `demo` deploys (after the reviewer approves); `ops` runs the switches and the nightly guard.
 for env in "$ENVIRONMENT" ops; do
-  SUBJECT="repo:${REPO}:environment:${env}"
+  SUBJECT="repo:${OWNER}@${OWNER_ID}/${NAME}@${REPO_ID}:environment:${env}"
   if [ -z "$(az ad app federated-credential list --id "$APP_ID" --query "[?subject=='${SUBJECT}'].name | [0]" -o tsv)" ]; then
     az ad app federated-credential create --id "$APP_ID" --parameters "{
-      \"name\": \"github-${env}\",
+      \"name\": \"github-${env}-id\",
       \"issuer\": \"https://token.actions.githubusercontent.com\",
       \"subject\": \"${SUBJECT}\",
       \"audiences\": [\"api://AzureADTokenExchange\"]
