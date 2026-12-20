@@ -16,8 +16,14 @@ resource "cloudflare_pages_project" "console" {
   production_branch = "main"
 
   deployment_configs = {
+    # The API wants fail_open equal in both environments; previews are not used here.
+    preview = {
+      compatibility_date = "2025-01-01"
+      fail_open          = true
+    }
     production = {
       compatibility_date = "2025-01-01"
+      fail_open          = true
       env_vars = {
         API_UPSTREAM = {
           type  = "plain_text"
