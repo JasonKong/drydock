@@ -48,7 +48,7 @@ resource "cloudflare_pages_domain" "console" {
 resource "cloudflare_dns_record" "console" {
   count   = var.enabled ? 1 : 0
   zone_id = data.cloudflare_zone.this.zone_id
-  name    = var.subdomain
+  name    = local.hostname
   type    = "CNAME"
   content = "${cloudflare_pages_project.console.name}.pages.dev"
   proxied = true
