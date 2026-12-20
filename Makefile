@@ -64,7 +64,7 @@ TF = docker run --rm -i -v "$(CURDIR)/cloudflare":/work -w /work \
   -e CLOUDFLARE_API_TOKEN -e TF_VAR_account_id -e TF_VAR_zone_name -e TF_VAR_subdomain \
   -e TF_VAR_api_upstream -e TF_VAR_access_emails -e TF_VAR_sra_api_token -e TF_VAR_enabled hashicorp/terraform:1.17
 
-.PHONY: cf-fmt cf-validate cf-plan cf-apply web-deploy web-off web-on
+.PHONY: cf-fmt cf-validate cf-plan cf-apply web-deploy web-off web-on gh-oidc gh-secrets
 
 cf-fmt: ## Format the Terraform (offline)
 	$(TF) fmt
@@ -86,3 +86,9 @@ web-off: ## Take the console offline now (removes its domain and DNS record; no 
 
 web-on: ## Bring the console back online (no prompt)
 	$(TF) init -input=false >/dev/null && TF_VAR_enabled=true $(TF) apply -auto-approve
+
+gh-oidc: ## One-off: let GitHub Actions sign in to Azure without a password (asks first)
+	scripts/setup-github-oidc.sh
+
+gh-secrets: ## Copy the deploy secrets from .env to the GitHub `demo` environment (never printed)
+	scripts/gh-secrets.sh
