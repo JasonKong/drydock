@@ -11,7 +11,7 @@ export AZURE_CONFIG_DIR
 APP_NAME="${ENTRA_APP_NAME:-drydock-console}"
 
 set -a
-# shellcheck disable=SC1091
+# shellcheck disable=SC1091,SC2154
 . ./.env
 set +a
 

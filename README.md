@@ -47,6 +47,8 @@ make destroy             # deletes the resource group
 
 ## Console on and off
 
+**Login.** Production sits behind Cloudflare Access with Microsoft Entra ID: opening the console redirects to a Microsoft sign-in, and only users of your own Entra tenant (plus guests you invite) get in; a login lasts 24 hours (`TF_VAR_access_session_duration`). One-time setup: turn on Zero Trust (free) in Cloudflare, give the API token Account > Access: Apps and Policies, Identity Providers and Groups, Organizations: Edit, then `make entra-setup` (creates the app in your personal tenant and writes three values into `.env`) and `make cf-apply`. Localhost (`docker compose`) has no login. Set `TF_VAR_access_emails` instead for a one-time PIN by email.
+
 `make web-off` takes the console offline in seconds (removes its custom domain and DNS record; the Pages project stays). `make web-on` brings it back. Run `make db-stop` too when the demo is over, and `make destroy` when you are done with Azure.
 
 ## Pipelines
