@@ -1,0 +1,159 @@
+name: Deploy
+
+# Manual only. Deploys the Azure side (Bicep) with the chosen image, optionally runs the setup
+# job, uploads the console to Cloudflare Pages, then proves the whole path works.
+# The `demo` environment asks its reviewer to approve before any job here can use a secret.
+
+on:
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: "Tag of ghcr.io/jasonkong/sr-agent to deploy, for example sha-1a2b3c4 (published by the sr-agent repository)"
+        required: true
+        type: string
+      setup:
+        description: "Run the setup job (migrate, seed, ingest). Needed on the first deploy and after a database change."
+        type: boolean
+        default: false
+      web:
+        description: "Upload the console to Cloudflare Pages"
+        type: boolean
+        default: true
+      sr_agent_ref:
+        description: "sr-agent branch, tag or commit the console is built from"
+        type: string
+        default: main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+env:
+  AZURE_LOCATION: australiaeast
+  RG: rg-sragent-dev
+
+jobs:
+  infra:
+    name: Azure (Bicep)
+    runs-on: ubuntu-latest
+    environment: demo
+    timeout-minutes: 45
+    permissions:
+      id-token: write # exchange the GitHub token for an Azure token (OIDC); no password is stored
+      contents: read
+    env:
+      SRAGENT_IMAGE: ghcr.io/jasonkong/sr-agent:${{ inputs.image_tag }}
+      DEPLOY_APPS: "true"
+      ALERT_EMAIL: ${{ secrets.ALERT_EMAIL }}
+      PG_ADMIN_PASSWORD: ${{ secrets.PG_ADMIN_PASSWORD }}
+      MCP_DB_PASSWORD: ${{ secrets.MCP_DB_PASSWORD }}
+      AUDIT_DB_PASSWORD: ${{ secrets.AUDIT_DB_PASSWORD }}
+      MCP_HTTP_TOKEN: ${{ secrets.MCP_HTTP_TOKEN }}
+      SRA_API_TOKEN: ${{ secrets.SRA_API_TOKEN }}
+      MCP_MASK_SALT: ${{ secrets.MCP_MASK_SALT }}
+    steps:
+      # Third-party actions are pinned to a commit SHA.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: The image exists and is public
+        run: docker manifest inspect "$SRAGENT_IMAGE" > /dev/null
+
+      - uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: What would change
+        run: |
+          az deployment sub what-if --name drydock --location "$AZURE_LOCATION" \
+            --template-file azure/main.bicep --parameters azure/main.bicepparam \
+            --no-pretty-print --result-format ResourceIdOnly | tee what-if.txt
+          { echo '### What-if'; echo '```'; cat what-if.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Deploy
+        run: |
+          az deployment sub create --name drydock --location "$AZURE_LOCATION" \
+            --template-file azure/main.bicep --parameters azure/main.bicepparam
+
+      - name: Setup job (migrate, seed, ingest)
+        if: inputs.setup
+        run: |
+          # Postgres must be running for the job; start it if it was stopped (no-op otherwise).
+          PG="$(az postgres flexible-server list -g "$RG" --query '[0].name' -o tsv)"
+          az postgres flexible-server start -g "$RG" -n "$PG" 2>/dev/null || true
+          EXEC="$(az containerapp job start -g "$RG" -n caj-sragent-setup --query name -o tsv)"
+          echo "execution $EXEC"
+          for _ in $(seq 1 60); do
+            STATUS="$(az containerapp job execution list -g "$RG" -n caj-sragent-setup \
+              --query "[?name=='$EXEC'].properties.status | [0]" -o tsv)"
+            echo "status: $STATUS"
+            case "$STATUS" in
+              Succeeded) exit 0 ;;
+              Failed | Stopped | Degraded) exit 1 ;;
+            esac
+            sleep 20
+          done
+          echo "the setup job did not finish in 20 minutes" >&2
+          exit 1
+
+  web:
+    name: Console (Cloudflare Pages)
+    needs: infra
+    if: inputs.web
+    runs-on: ubuntu-latest
+    environment: demo
+    timeout-minutes: 20
+    steps:
+      # The script finds the console source at ../../sr-agent relative to scripts/.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: drydock
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: JasonKong/sr-agent
+          ref: ${{ inputs.sr_agent_ref }}
+          path: sr-agent
+          persist-credentials: false
+      - name: Build and upload
+        working-directory: drydock
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: scripts/web-deploy.sh
+
+  smoke:
+    name: Smoke test
+    needs: [infra, web]
+    # Run after a successful Azure deploy, whether or not the console was uploaded.
+    if: ${{ !cancelled() && needs.infra.result == 'success' && (needs.web.result == 'success' || needs.web.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      BASE: https://${{ vars.CONSOLE_HOST }}
+    steps:
+      - name: Health (the API may be waking up from zero, so retry)
+        run: |
+          for i in $(seq 1 12); do
+            if curl -fsS -m 60 "$BASE/api/healthz" | grep -q '"status":"ok"'; then echo "healthy"; exit 0; fi
+            echo "not yet ($i)"; sleep 10
+          done
+          exit 1
+      - name: The console page loads
+        run: curl -fsS -m 30 "$BASE/" | grep -qi "<html"
+      - name: A route outside the allowlist is refused
+        run: test "$(curl -s -m 30 -o /dev/null -w '%{http_code}' "$BASE/api/openapi.json")" = 404
+      - name: A diagnosis completes
+        run: |
+          curl -sN -m 150 -X POST "$BASE/api/diagnoses" \
+            -H 'Content-Type: application/json' -H 'Accept: text/event-stream' \
+            -d '{"question":"The specialist says GR-11854 never arrived in their system. Why?"}' > stream.txt
+          grep -q '^event: done' stream.txt
+          grep -q '"outcome": "answered"' stream.txt
+          echo "diagnosis answered"
