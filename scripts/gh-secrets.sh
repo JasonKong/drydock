@@ -14,4 +14,7 @@ for name in ALERT_EMAIL PG_ADMIN_PASSWORD MCP_DB_PASSWORD AUDIT_DB_PASSWORD MCP_
   [ -n "$value" ] || { echo "$name is empty in .env" >&2; exit 1; }
   printf '%s' "$value" | gh secret set "$name" --repo "$REPO" --env "$ENVIRONMENT"
 done
+# The ops environment only needs the Cloudflare token (to switch the console's DNS record).
+grep -m1 '^CLOUDFLARE_API_TOKEN=.' "$HERE/.env" | cut -d= -f2- | tr -d '\n' \
+  | gh secret set CLOUDFLARE_API_TOKEN --repo "$REPO" --env ops
 echo "done: 8 secrets set on ${REPO} (environment ${ENVIRONMENT})"
