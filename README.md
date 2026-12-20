@@ -40,7 +40,7 @@ make destroy             # deletes the resource group
 | --- | --- |
 | Budget and resource group | Deployed (dev, australiaeast) |
 | Postgres Flexible Server with pgvector | Deployed (B1ms, Postgres 16) |
-| Container Apps environment, file share, MCP server, API, setup job | Environment and file share deployed; apps wait for the image |
+| Container Apps environment, file share, MCP server, API, setup job | Deployed and healthy; setup job has run (`az containerapp job start -g rg-sragent-dev -n caj-sragent-setup`) |
 | Image `ghcr.io/jasonkong/sr-agent:demo` (private, amd64) | Pushed |
 | Cloudflare Pages, DNS, proxy Function (Terraform in `cloudflare/`) | Written and validated; not applied |
 | Terraform version of the Azure slice | Last |
