@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2154# Creates the Entra ID app registration the console's Cloudflare Access login uses, in YOUR
+# shellcheck disable=SC2154
+# Creates the Entra ID app registration the console's Cloudflare Access login uses, in YOUR
 # personal tenant (AZURE_CONFIG_DIR, never a work one), and writes its three values into .env.
 # The client secret goes straight into .env and is never printed. Safe to run again: it reuses
 # the app and rotates the secret.
