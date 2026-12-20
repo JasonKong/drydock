@@ -1,0 +1,83 @@
+name: Ops
+
+# Day-to-day switches for the demo, runnable from a phone: Actions, Ops, Run workflow.
+# The nightly run only stops Postgres if it was left running (Azure also restarts a stopped
+# server by itself after 7 days, so this stops it again).
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "What to do"
+        required: true
+        type: choice
+        options: [status, web-off, web-on, db-stop, db-start]
+  schedule:
+    - cron: "0 14 * * *" # 03:00 in New Zealand summer time
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ops
+  cancel-in-progress: false
+
+env:
+  RG: rg-sragent-dev
+  HOST: ${{ vars.CONSOLE_HOST }}
+  PAGES_PROJECT: sr-agent-console
+
+jobs:
+  ops:
+    name: ${{ inputs.action || 'db-stop (nightly)' }}
+    runs-on: ubuntu-latest
+    # `ops` has no approval step, so the schedule can run; it only trusts the main branch.
+    environment: ops
+    timeout-minutes: 15
+    permissions:
+      id-token: write
+      contents: read
+    env:
+      ACTION: ${{ inputs.action || 'db-stop' }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    steps:
+      - uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Run
+        run: |
+          set -euo pipefail
+          PG="$(az postgres flexible-server list -g "$RG" --query '[0].name' -o tsv)"
+          cf() { curl -fsS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H 'Content-Type: application/json' "$@"; }
+          ZONE_NAME="${HOST#*.}"
+          zone() { cf "https://api.cloudflare.com/client/v4/zones?name=$ZONE_NAME" | jq -r '.result[0].id'; }
+          record() { cf "https://api.cloudflare.com/client/v4/zones/$1/dns_records?name=$HOST&type=CNAME" | jq -r '.result[0].id // empty'; }
+
+          case "$ACTION" in
+            db-stop)
+              STATE="$(az postgres flexible-server show -g "$RG" -n "$PG" --query state -o tsv)"
+              if [ "$STATE" = Ready ]; then az postgres flexible-server stop -g "$RG" -n "$PG"; else echo "already $STATE"; fi ;;
+            db-start)
+              az postgres flexible-server start -g "$RG" -n "$PG" ;;
+            web-off)
+              Z="$(zone)"; R="$(record "$Z")"
+              if [ -n "$R" ]; then cf -X DELETE "https://api.cloudflare.com/client/v4/zones/$Z/dns_records/$R" > /dev/null; echo "console is off"; else echo "already off"; fi ;;
+            web-on)
+              Z="$(zone)"; R="$(record "$Z")"
+              if [ -z "$R" ]; then
+                cf -X POST "https://api.cloudflare.com/client/v4/zones/$Z/dns_records" \
+                  --data "{\"type\":\"CNAME\",\"name\":\"$HOST\",\"content\":\"$PAGES_PROJECT.pages.dev\",\"proxied\":true,\"ttl\":1}" > /dev/null
+                echo "console is on"
+              else echo "already on"; fi ;;
+            status) ;;
+          esac
+
+          {
+            echo "### Status"
+            echo "- Postgres: $(az postgres flexible-server show -g "$RG" -n "$PG" --query state -o tsv)"
+            Z="$(zone)"
+            if [ -n "$(record "$Z")" ]; then echo "- Console: **on** (https://$HOST)"; else echo "- Console: **off**"; fi
+          } | tee -a "$GITHUB_STEP_SUMMARY"

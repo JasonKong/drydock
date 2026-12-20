@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # One-off: let this repository's `demo` environment sign in to Azure without a stored password
 # (OpenID Connect). Run it signed in to the personal Azure account (see the Makefile's account
-# target). It creates an app registration, trusts only <repo>:environment:demo, and gives it
+# target). It creates an app registration, trusts only <repo>'s demo and ops environments, and gives it
 # Contributor on the subscription, which a subscription-scope Bicep deployment needs.
 set -euo pipefail
 
@@ -22,15 +22,18 @@ if [ -z "$APP_ID" ]; then
 fi
 az ad sp show --id "$APP_ID" > /dev/null 2>&1 || az ad sp create --id "$APP_ID" > /dev/null
 
-SUBJECT="repo:${REPO}:environment:${ENVIRONMENT}"
-if [ -z "$(az ad app federated-credential list --id "$APP_ID" --query "[?subject=='${SUBJECT}'].name | [0]" -o tsv)" ]; then
-  az ad app federated-credential create --id "$APP_ID" --parameters "{
-    \"name\": \"github-${ENVIRONMENT}\",
-    \"issuer\": \"https://token.actions.githubusercontent.com\",
-    \"subject\": \"${SUBJECT}\",
-    \"audiences\": [\"api://AzureADTokenExchange\"]
-  }" > /dev/null
-fi
+# `demo` deploys (after the reviewer approves); `ops` runs the switches and the nightly guard.
+for env in "$ENVIRONMENT" ops; do
+  SUBJECT="repo:${REPO}:environment:${env}"
+  if [ -z "$(az ad app federated-credential list --id "$APP_ID" --query "[?subject=='${SUBJECT}'].name | [0]" -o tsv)" ]; then
+    az ad app federated-credential create --id "$APP_ID" --parameters "{
+      \"name\": \"github-${env}\",
+      \"issuer\": \"https://token.actions.githubusercontent.com\",
+      \"subject\": \"${SUBJECT}\",
+      \"audiences\": [\"api://AzureADTokenExchange\"]
+    }" > /dev/null
+  fi
+done
 
 az role assignment create --assignee "$APP_ID" --role Contributor --scope "/subscriptions/${SUB}" > /dev/null 2>&1 || true
 
@@ -38,4 +41,4 @@ az role assignment create --assignee "$APP_ID" --role Contributor --scope "/subs
 gh variable set AZURE_CLIENT_ID --repo "$REPO" --body "$APP_ID"
 gh variable set AZURE_TENANT_ID --repo "$REPO" --body "$TENANT"
 gh variable set AZURE_SUBSCRIPTION_ID --repo "$REPO" --body "$SUB"
-echo "done: ${REPO} can deploy to subscription ${SUB} from its '${ENVIRONMENT}' environment only"
+echo "done: ${REPO} can sign in to subscription ${SUB} from its '${ENVIRONMENT}' and 'ops' environments only"
