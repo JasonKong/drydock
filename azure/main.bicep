@@ -85,6 +85,11 @@ param apiToken string
 @secure()
 param maskSalt string
 
+@description('1 keeps the API and the MCP server running (no cold start; about USD 0.78 a day); 0 scales them to zero.')
+@minValue(0)
+@maxValue(1)
+param minReplicas int = 1
+
 module apps 'modules/containerapps.bicep' = {
   name: 'containerapps'
   scope: rg
@@ -105,6 +110,7 @@ module apps 'modules/containerapps.bicep' = {
     mcpHttpToken: mcpHttpToken
     apiToken: apiToken
     maskSalt: maskSalt
+    minReplicas: minReplicas
   }
 }
 

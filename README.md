@@ -54,7 +54,7 @@ make destroy             # deletes the resource group
 | Workflow | When | What |
 | --- | --- | --- |
 | `check.yml` | every pull request | Bicep build and lint, Terraform fmt and validate, ShellCheck, actionlint, secret scan. Offline, no secrets. |
-| `ops.yml` | by hand, or nightly | `status`, `web-off`, `web-on`, `db-stop`, `db-start`. The nightly run only stops Postgres if it was left running. Runnable from a phone. |
+| `ops.yml` | by hand, or nightly | `status`, `apps-warm`, `apps-sleep`, `web-off`, `web-on`, `db-stop`, `db-start`. The nightly run only stops Postgres if it was left running. Runnable from a phone. |
 | `deploy.yml` | by hand, after the `demo` reviewer approves | Bicep deploy with the chosen image tag, optional setup job, console upload, smoke test through the public hostname. |
 
 The image comes from the sr-agent repository, which publishes `ghcr.io/jasonkong/sr-agent:sha-xxxxxxx` from `main`. The package is public, so Azure pulls it without a credential.

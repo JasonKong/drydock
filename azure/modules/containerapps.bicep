@@ -43,9 +43,11 @@ param apiToken string
 @secure()
 param maskSalt string
 
+// 1 keeps the API and the MCP server running so the first request is not a cold start; 0 lets them
+// scale to nothing (free while idle, but the first request waits about 25 to 40 seconds).
 @minValue(0)
 @maxValue(1)
-param minReplicas int = 0
+param minReplicas int = 1
 
 // Same uid as the image's non-root user, so the app can write to the share.
 var shareMountOptions = 'uid=10001,gid=10001,dir_mode=0770,file_mode=0660'
