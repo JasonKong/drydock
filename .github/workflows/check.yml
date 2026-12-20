@@ -69,6 +69,7 @@ jobs:
         run: docker run --rm -v "$PWD":/repo -w /repo rhysd/actionlint:1.7.7 -color
       - name: No secrets in tracked files
         run: |
-          if git grep -nIE 'ghp_[A-Za-z0-9]{20,}|github_pat_|cfut_[A-Za-z0-9]{20,}|-----BEGIN [A-Z ]*PRIVATE KEY'; then
+          # This file is excluded: it contains the patterns themselves.
+          if git grep -nIE 'ghp_[A-Za-z0-9]{20,}|github_pat_|cfut_[A-Za-z0-9]{20,}|-----BEGIN [A-Z ]*PRIVATE KEY' -- . ':!.github/workflows/check.yml'; then
             echo "A secret-looking value is committed."; exit 1
           fi
