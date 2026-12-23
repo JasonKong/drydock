@@ -9,6 +9,7 @@ interface Env {
 
 const ALLOWED: [method: string, path: RegExp][] = [
   ["GET", /^\/healthz$/],
+  ["GET", /^\/documents\/search$/],
   ["GET", /^\/diagnoses$/],
   ["POST", /^\/diagnoses$/],
   ["GET", /^\/diagnoses\/[\w-]+$/],
