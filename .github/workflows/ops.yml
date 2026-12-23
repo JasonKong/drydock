@@ -1,9 +1,8 @@
 name: Ops
 
 # Day-to-day switches for the demo, runnable from a phone: Actions, Ops, Run workflow.
-# The nightly run stops Postgres if it was left running (Azure also restarts a stopped server by
-# itself after 7 days, so this stops it again) and puts the API back on the oracle if it was left
-# on the real model.
+# The daily hours are not here (GitHub runs schedules hours late): the apps follow a scale rule and
+# the database follows two Logic Apps (azure/schedule.bicep), both on New Zealand time.
 #
 # mode-live gives the API the Anthropic key (secret ANTHROPIC_API_KEY in the `ops` environment)
 # and the Haiku model; mode-oracle takes both away again. A Bicep deploy also resets to oracle.
@@ -20,8 +19,6 @@ on:
         description: "mode-live only: type live to confirm that real model calls (paid) are switched on"
         required: false
         type: string
-  schedule:
-    - cron: "0 14 * * *" # 03:00 in New Zealand summer time
 
 permissions:
   contents: read
@@ -37,16 +34,16 @@ env:
 
 jobs:
   ops:
-    name: ${{ inputs.action || 'db-stop (nightly)' }}
+    name: ${{ inputs.action }}
     runs-on: ubuntu-latest
-    # `ops` has no approval step, so the schedule can run; it only trusts the main branch.
+    # `ops` has no approval step, so it works from a phone; it only trusts the main branch.
     environment: ops
     timeout-minutes: 15
     permissions:
       id-token: write
       contents: read
     env:
-      ACTION: ${{ inputs.action || 'db-stop' }}
+      ACTION: ${{ inputs.action }}
       CONFIRM: ${{ inputs.confirm }}
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -97,10 +94,10 @@ jobs:
             db-start)
               az postgres flexible-server start -g "$RG" -n "$PG" ;;
             apps-warm)
-              # Keep the API and the MCP server running: no cold start (about USD 0.78 a day).
+              # Outside office hours: keep the API and the MCP server up until apps-sleep.
               for a in ca-sragent-mcp ca-sragent-api; do az containerapp update -g "$RG" -n "$a" --min-replicas 1 -o none; done ;;
             apps-sleep)
-              # Let them scale to zero: free while idle, the next request waits to wake them.
+              # Back to the schedule: up on weekday office hours, off otherwise.
               for a in ca-sragent-mcp ca-sragent-api; do az containerapp update -g "$RG" -n "$a" --min-replicas 0 -o none; done ;;
             web-off)
               Z="$(zone)"; R="$(record "$Z")"
@@ -114,9 +111,6 @@ jobs:
               else echo "already on"; fi ;;
             status) ;;
           esac
-
-          # The nightly run: never leave the real model (and its key) on overnight.
-          if [ "${GITHUB_EVENT_NAME}" = schedule ] && [ "$(mode)" = live ]; then to_oracle; echo "switched the API back to the oracle"; fi
 
           {
             echo "### Status"

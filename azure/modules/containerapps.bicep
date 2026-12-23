@@ -43,11 +43,23 @@ param apiToken string
 @secure()
 param maskSalt string
 
-// 1 keeps the API and the MCP server running so the first request is not a cold start; 0 lets them
-// scale to nothing (free while idle, but the first request waits about 25 to 40 seconds).
+// The apps run on New Zealand office hours (scale rule below) and are at zero otherwise. 1 keeps
+// them running around the clock (Ops apps-warm does the same without a deploy).
 @minValue(0)
 @maxValue(1)
-param minReplicas int = 1
+param minReplicas int = 0
+
+// Weekdays 09:00 to 17:00, New Zealand time (daylight saving included). With only this rule, a
+// request outside those hours does not wake the app: it is off, not merely cold.
+var officeHours = [
+  {
+    name: 'office-hours'
+    custom: {
+      type: 'cron'
+      metadata: { timezone: 'Pacific/Auckland', start: '0 9 * * 1-5', end: '0 17 * * 1-5', desiredReplicas: '1' }
+    }
+  }
+]
 
 // Same uid as the image's non-root user, so the app can write to the share.
 var shareMountOptions = 'uid=10001,gid=10001,dir_mode=0770,file_mode=0660'
@@ -164,7 +176,7 @@ resource mcp 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) {
         }
       ]
       volumes: volumes
-      scale: { minReplicas: minReplicas, maxReplicas: 1 }
+      scale: { minReplicas: minReplicas, maxReplicas: 1, rules: officeHours }
     }
   }
   dependsOn: [setupJob]
@@ -208,7 +220,7 @@ resource api 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) {
         }
       ]
       volumes: volumes
-      scale: { minReplicas: minReplicas, maxReplicas: 1 }
+      scale: { minReplicas: minReplicas, maxReplicas: 1, rules: officeHours }
     }
   }
 }

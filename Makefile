@@ -10,7 +10,7 @@ export AZURE_CONFIG_DIR
 AZURE_LOCATION ?= australiaeast
 export AZURE_LOCATION
 
-.PHONY: help secrets guard db-stop db-start account lint build what-if deploy destroy
+.PHONY: help secrets guard db-stop db-start account lint build what-if deploy destroy schedule
 
 help: ## List targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | sed 's/:.*## /\t/'
@@ -53,6 +53,10 @@ db-stop: account ## Stop the Postgres server: no compute charge while stopped (s
 
 db-start: account ## Start the Postgres server again (Azure restarts it by itself after 7 days)
 	az postgres flexible-server start -g rg-sragent-dev -n $(PG_SERVER)
+
+schedule: account ## Database office hours (weekdays 08:45 to 17:05 NZ time) as two Logic Apps
+	az deployment group create -g rg-sragent-dev --name schedule --template-file azure/schedule.bicep \
+	  --parameters serverName=$(PG_SERVER) --query properties.provisioningState -o tsv
 
 destroy: account ## Delete the resource group and everything in it (asks you to confirm)
 	az group delete --name rg-sragent-dev

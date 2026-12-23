@@ -47,7 +47,9 @@ make destroy             # deletes the resource group
 
 ## Console on and off
 
-**Oracle or the real model.** The API starts in oracle mode: it answers from the simulator's answer key, so it needs no key and costs nothing, but only handles the seeded cases. For a live demo, run Ops `mode-live` with `live` typed in the confirm box: it hands the API your Anthropic key (the `ANTHROPIC_API_KEY` secret of the `ops` environment, set with `gh secret set ANTHROPIC_API_KEY --env ops`) and the Haiku model (about USD 0.0025 a diagnosis). `mode-oracle` takes both away again; the nightly run and any Bicep deploy do the same, so the key is not left in Azure. Give that key its own monthly spend limit in the Anthropic console.
+**Oracle or the real model.** The API starts in oracle mode: it answers from the simulator's answer key, so it needs no key and costs nothing, but only handles the seeded cases. For a live demo, run Ops `mode-live` with `live` typed in the confirm box: it hands the API your Anthropic key (the `ANTHROPIC_API_KEY` secret of the `ops` environment, set with `gh secret set ANTHROPIC_API_KEY --env ops`) and the Haiku model (about USD 0.0025 a diagnosis). `mode-oracle` takes both away again, and so does any Bicep deploy. Give that key its own monthly spend limit in the Anthropic console.
+
+**Hours.** The demo is up on weekdays, 09:00 to 17:00 New Zealand time (daylight saving included); outside them the console still signs you in but the API is off. The apps follow a cron scale rule; the database follows two Logic Apps (`make schedule`, run once by someone who may assign roles: start 08:45 weekdays, stop 17:05 daily). To use it outside those hours, run Ops `db-start` then `apps-warm`, and `apps-sleep` then `db-stop` afterwards. Nothing switches live mode off by itself: run `mode-oracle` when you are done.
 
 **Login.** Production sits behind Cloudflare Access with Microsoft Entra ID: opening the console redirects to a Microsoft sign-in, and only users of your own Entra tenant (plus guests you invite) get in; a login lasts 24 hours (`TF_VAR_access_session_duration`). One-time setup: turn on Zero Trust (free) in Cloudflare, give the API token Account > Access: Apps and Policies, Identity Providers and Groups, Organizations: Edit, then `make entra-setup` (creates the app in your personal tenant and writes three values into `.env`) and `make cf-apply`. Localhost (`docker compose`) has no login. Set `TF_VAR_access_emails` instead for a one-time PIN by email.
 
@@ -58,7 +60,7 @@ make destroy             # deletes the resource group
 | Workflow | When | What |
 | --- | --- | --- |
 | `check.yml` | every pull request | Bicep build and lint, Terraform fmt and validate, ShellCheck, actionlint, secret scan. Offline, no secrets. |
-| `ops.yml` | by hand, or nightly | `status`, `apps-warm`, `apps-sleep`, `mode-live`, `mode-oracle`, `web-off`, `web-on`, `db-stop`, `db-start`. The nightly run only stops Postgres if it was left running. Runnable from a phone. |
+| `ops.yml` | by hand | `status`, `apps-warm`, `apps-sleep`, `mode-live`, `mode-oracle`, `web-off`, `web-on`, `db-stop`, `db-start`. Runnable from a phone. |
 | `deploy.yml` | by hand, after the `demo` reviewer approves | Bicep deploy with the chosen image tag, optional setup job, console upload, smoke test through the public hostname. |
 
 The image comes from the sr-agent repository, which publishes `ghcr.io/jasonkong/sr-agent:sha-xxxxxxx` from `main`. The package is public, so Azure pulls it without a credential.

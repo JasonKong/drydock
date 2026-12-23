@@ -85,10 +85,10 @@ param apiToken string
 @secure()
 param maskSalt string
 
-@description('1 keeps the API and the MCP server running (no cold start; about USD 0.78 a day); 0 scales them to zero.')
+@description('0 runs the API and the MCP server on weekday office hours only (New Zealand time); 1 keeps them up all the time.')
 @minValue(0)
 @maxValue(1)
-param minReplicas int = 1
+param minReplicas int = 0
 
 module apps 'modules/containerapps.bicep' = {
   name: 'containerapps'
