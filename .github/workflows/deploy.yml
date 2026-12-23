@@ -41,6 +41,8 @@ jobs:
     runs-on: ubuntu-latest
     environment: demo
     timeout-minutes: 45
+    outputs:
+      api_url: ${{ steps.api.outputs.url }}
     permissions:
       id-token: write # exchange the GitHub token for an Azure token (OIDC); no password is stored
       contents: read
@@ -80,6 +82,13 @@ jobs:
         run: |
           az deployment sub create --name drydock --location "$AZURE_LOCATION" \
             --template-file azure/main.bicep --parameters azure/main.bicepparam
+
+      - name: The API's address, for the smoke test
+        id: api
+        run: |
+          FQDN="$(az containerapp show -g "$RG" -n ca-sragent-api \
+            --query properties.configuration.ingress.fqdn -o tsv)"
+          echo "url=https://$FQDN" >> "$GITHUB_OUTPUT"
 
       - name: Setup job (migrate, seed, ingest)
         if: inputs.setup
@@ -128,30 +137,47 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
         run: scripts/web-deploy.sh
 
+  # The console sits behind Cloudflare Access, which a workflow cannot sign in to. So this
+  # proves the gate is there, and tests the API directly with its token. The path through the
+  # Pages Function is only checked by a person signing in.
   smoke:
     name: Smoke test
     needs: [infra, web]
     # Run after a successful Azure deploy, whether or not the console was uploaded.
     if: ${{ !cancelled() && needs.infra.result == 'success' && (needs.web.result == 'success' || needs.web.result == 'skipped') }}
     runs-on: ubuntu-latest
+    environment: demo
     timeout-minutes: 10
     env:
-      BASE: https://${{ vars.CONSOLE_HOST }}
+      CONSOLE: https://${{ vars.CONSOLE_HOST }}
+      API: ${{ needs.infra.outputs.api_url }}
+      SRA_API_TOKEN: ${{ secrets.SRA_API_TOKEN }}
     steps:
+      - name: The console asks for a login
+        run: |
+          for path in / /api/healthz; do
+            curl -s -m 30 -o /dev/null -w '%{http_code} %{redirect_url}\n' "$CONSOLE$path" |
+              grep -q '^302 https://[a-z0-9-]*\.cloudflareaccess\.com/'
+          done
       - name: Health (the API may be waking up from zero, so retry)
         run: |
           for i in $(seq 1 12); do
-            if curl -fsS -m 60 "$BASE/api/healthz" | grep -q '"status":"ok"'; then echo "healthy"; exit 0; fi
+            if curl -fsS -m 60 "$API/healthz" | grep -q '"status":"ok"'; then echo "healthy"; exit 0; fi
             echo "not yet ($i)"; sleep 10
           done
           exit 1
-      - name: The console page loads
-        run: curl -fsS -m 30 "$BASE/" | grep -qi "<html"
-      - name: A route outside the allowlist is refused
-        run: test "$(curl -s -m 30 -o /dev/null -w '%{http_code}' "$BASE/api/openapi.json")" = 404
+      - name: The API refuses a request without its token
+        run: test "$(curl -s -m 30 -o /dev/null -w '%{http_code}' "$API/diagnoses")" = 401
+      - name: A policy search finds a document
+        run: |
+          curl -fsS -m 90 -G "$API/documents/search" \
+            -H "Authorization: Bearer $SRA_API_TOKEN" \
+            --data-urlencode 'q=How big can attachments be?' > search.json
+          grep -q '"filename":"attachments.pdf"' search.json
       - name: A diagnosis completes
         run: |
-          curl -sN -m 150 -X POST "$BASE/api/diagnoses" \
+          curl -sN -m 150 -X POST "$API/diagnoses" \
+            -H "Authorization: Bearer $SRA_API_TOKEN" \
             -H 'Content-Type: application/json' -H 'Accept: text/event-stream' \
             -d '{"question":"The specialist says GR-11854 never arrived in their system. Why?"}' > stream.txt
           grep -q '^event: done' stream.txt

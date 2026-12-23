@@ -61,7 +61,7 @@ make destroy             # deletes the resource group
 | --- | --- | --- |
 | `check.yml` | every pull request | Bicep build and lint, Terraform fmt and validate, ShellCheck, actionlint, secret scan. Offline, no secrets. |
 | `ops.yml` | by hand | `status`, `apps-warm`, `apps-sleep`, `mode-live`, `mode-oracle`, `web-off`, `web-on`, `db-stop`, `db-start`. Runnable from a phone. |
-| `deploy.yml` | by hand, after the `demo` reviewer approves | Bicep deploy with the chosen image tag, optional setup job, console upload, smoke test through the public hostname. |
+| `deploy.yml` | by hand, after the `demo` reviewer approves | Bicep deploy with the chosen image tag, optional setup job, console upload, smoke test: the console must ask for a login, and the API must answer a search and a diagnosis. |
 
 The image comes from the sr-agent repository, which publishes `ghcr.io/jasonkong/sr-agent:sha-xxxxxxx` from `main`. The package is public, so Azure pulls it without a credential.
 
